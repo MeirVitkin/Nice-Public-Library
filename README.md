@@ -4,166 +4,172 @@ A TypeScript-based command-line application for managing a public library's book
 
 ## Features
 
-- Search for books by title
-- Borrow books with availability checking
-- Return borrowed books
-- Track user borrowing history
-- Manage book inventory with multiple copies
-- Enforce borrowing limits per user
+-   **Search**: Find books by title.
+-   **Borrowing Logic**:
+    -   Availability checking (copies management).
+    -   User borrowing limits (Max 1 book per user).
+    -   Duplicate check (Cannot borrow the same book twice).
+-   **Inventory**: Manage book copies and tracking.
+-   **User History**: Track borrowed books per user.
+
+## Architecture
+
+The system is built with a separation of concerns between Data (DB), Logic (Service), and Models.
+
+```mermaid
+classDiagram
+    class DB {
+        +User[] dbUsers
+        +Book[] dbBooks
+        +insertUsers()
+        +insertBooks()
+    }
+
+    class LibraryDesk {
+        +DB db
+        +searchBook(title: string)
+        +listAvailableBooks()
+        +borowBook(userId: string, bookId: string)
+        +returnBook(userName: string, bookTitle: string)
+    }
+
+    class User {
+        +string _id
+        +string user
+        +string email
+        +boolean isActive
+        +string[] borowedBooks
+    }
+
+    class Book {
+        +string _id
+        +string title
+        +string outhor
+        +number copies
+        +string[] currentlyBorrowed
+    }
+
+    LibraryDesk --> DB : uses
+    DB *-- User : contains
+    DB *-- Book : contains
+    User .. Book : relates via ID arrays
+```
+
+## Workflows
+
+### Borrowing a Book
+
+```mermaid
+sequenceDiagram
+    participant CLI as Server/User
+    participant Desk as LibraryDesk
+    participant DB as Database
+
+    CLI->>Desk: searchBook(title)
+    Desk->>DB: filter dbBooks
+    DB-->>Desk: Found Books
+    Desk-->>CLI: Book List
+
+    CLI->>Desk: borowBook(userId, bookId)
+    Desk->>DB: find User & Book
+    
+    alt User or Book not found
+        Desk-->>CLI: Error Message
+    else Valid Request
+        alt Limit Reached OR Already Borrowed
+             Desk-->>CLI: Error Message
+        else Copies Available
+            Desk->>DB: Update Book (add userId)
+            Desk->>DB: Update User (add bookId)
+            Desk-->>CLI: Success Message
+        else No Copies
+             Desk-->>CLI: No copies available
+        end
+    end
+```
+
+### Returning a Book
+
+```mermaid
+sequenceDiagram
+    participant CLI as Server/User
+    participant Desk as LibraryDesk
+    participant DB as Database
+
+    CLI->>Desk: returnBook(userName, bookTitle)
+    Desk->>DB: find User & Book
+    
+    alt User or Book not found
+        Desk-->>CLI: Error Message
+    else Valid Request
+        alt Book not borrowed by User
+             Desk-->>CLI: Error Not Borrowed
+        else Success
+            Desk->>DB: Update User (remove bookId)
+            Desk->>DB: Update Book (remove userId)
+            Desk-->>CLI: Success Message
+        end
+    end
+```
 
 ## Project Structure
 
 ```
 src/
 ├── DB/
-│   └── index.ts          # In-memory database with sample data
+│   └── index.ts          # In-memory database with initial seed data
 ├── models/
-│   ├── Book.ts           # Book entity model
-│   ├── User.ts           # User entity model
-│   └── BorrowingCard.ts  # Borrowing record model
+│   ├── Book.ts           # Book class definition
+│   ├── User.ts           # User class definition
+│   └── BorrowingCard.ts  # (Definition available for future expansion)
 ├── services/
-│   └── LibraryDesk.ts    # Core library operations
+│   └── LibraryDesk.ts    # Main business logic service
 ├── types/
-│   └── index.ts          # TypeScript type definitions
-└── server.ts             # Main application entry point
+│   └── index.ts          # Type definitions
+└── server.ts             # CLI entry point and main loop
 ```
-
-## Models
-
-### Book
-- `_id`: Unique identifier
-- `title`: Book title
-- `outhor`: Author name
-- `copies`: Number of available copies
-- `currentlyBorrowed`: Array of user IDs who borrowed the book
-
-### User
-- `_id`: Unique identifier
-- `user`: Username
-- `email`: User email address
-- `isActive`: Account status
-- `borowedBooks`: Array of borrowed book IDs
-
-### BorrowingCard
-- `userId`: ID of the user who borrowed
-- `bookId`: ID of the borrowed book
-- `isReturned`: Return status
-- `borrowDate`: Date of borrowing
-
-## Prerequisites
-
-- Node.js (v14 or higher)
-- npm or yarn
 
 ## Installation
 
-1. Clone the repository:
-```bash
-git clone <repository-url>
-cd "Public Library"
-```
-
-2. Install dependencies:
-```bash
-npm install
-```
+1.  **Clone the repository**
+2.  **Install dependencies**:
+    ```bash
+    npm install
+    ```
 
 ## Usage
 
-### Development Mode
+### Development
 
-Run the application with hot-reload:
+Run with hot-reload via nodemon:
+
 ```bash
 npm run dev
 ```
 
-### Production Mode
+### Production
 
-1. Build the project:
+Build and start:
+
 ```bash
 npm run build
-```
-
-2. Start the application:
-```bash
 npm start
 ```
 
-### Clean Build
+### Interactive CLI
 
-Remove the compiled files:
-```bash
-npm run clean
-```
+Once running, the application accepts input via the console:
 
-## How to Use
+1.  **Press 1** to Borrow:
+    -   Enter search query for a book.
+    -   Confirm selection.
+    -   Enter username (e.g., "Meir", "David", etc. - see `DB/index.ts` for valid names).
+2.  **Press 2** to Return:
+    -   Enter the exact title of the book.
+    -   Enter username.
 
-When you run the application, you'll see a menu with two options:
+## Tech Stack
 
-1. **Borrow a book (press 1)**
-   - Search for a book by title
-   - Choose to borrow if available
-   - Enter your username to complete the borrowing
-
-2. **Return a book (press 2)**
-   - Enter the book title you're returning
-   - Enter your username to confirm the return
-
-## Sample Data
-
-The application comes pre-loaded with:
-- 10 users (Meir, David, Yehuda, Sara, Talya, Hila, Jonatan, Yael, Israel, Ruth)
-- 10 books with authors including William Shakespeare, Jane Austen, Stephen King, J.K. Rowling, and more
-- Each book has 5 copies available
-
-## Business Rules
-
-- Users can borrow a maximum of 1 book at a time (configurable in [LibraryDesk.ts](src/services/LibraryDesk.ts))
-- Users cannot borrow the same book twice simultaneously
-- Books can only be borrowed if copies are available
-- Users must return books before borrowing new ones (if at limit)
-
-## Technologies Used
-
-- **TypeScript**: Type-safe JavaScript
-- **Node.js**: JavaScript runtime
-- **Express**: Web framework (dependency listed)
-- **Mongoose**: MongoDB object modeling (listed but not currently implemented)
-- **CORS**: Cross-origin resource sharing
-- **dotenv**: Environment variable management
-
-## Development Dependencies
-
-- `@types/node`: TypeScript definitions for Node.js
-- `@types/express`: TypeScript definitions for Express
-- `@types/cors`: TypeScript definitions for CORS
-- `ts-node`: TypeScript execution engine
-- `nodemon`: Development server with auto-restart
-- `typescript`: TypeScript compiler
-
-## Configuration
-
-TypeScript configuration is defined in `tsconfig.json`:
-- Target: ES2020
-- Module: CommonJS
-- Strict mode enabled
-- Source maps generated
-- Output directory: `./dist`
-
-## Future Enhancements
-
-- Integration with MongoDB database (currently uses in-memory storage)
-- RESTful API endpoints using Express
-- Due date tracking and overdue notifications
-- Fine calculation for late returns
-- Book reservation system
-- User authentication and authorization
-- Advanced search filters (by author, genre, ISBN)
-
-## License
-
-ISC
-
-## Author
-
-[Your Name]
+-   **Runtime**: Node.js
+-   **Language**: TypeScript
+-   **Dependencies**: `express` (web server capability), `mongoose` (data modeling), `dotenv`. Use `ts-node` for development execution.
